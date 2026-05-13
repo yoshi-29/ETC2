@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>高速道路使用台帳 自動作成ツール v2.0</title>
+<style>
+  /* 画面上のスタイル（操作パネル） */
+  body { 
+    font-family: "MS PMincho", "ＭＳ Ｐ明朝", "MS P明朝", serif; 
+    background-color: #f0f2f5; 
+    color: #333; 
+    margin: 0; 
+    padding: 20px; 
+  }
+  .app-container { max-width: 900px; margin: 0 auto; background: #fff; padding: 25px; border-radius: 12px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+  
+  .no-print { 
+    background: #ffffff; 
+    padding: 20px; 
+    margin-bottom: 30px; 
+    border-radius: 10px; 
+    border: 1px solid #d1d9e0;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.02);
+  }
+  .no-print h2 { margin-top: 0; color: #1a73e8; font-size: 1.5em; border-bottom: 2px solid #1a73e8; padding-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+  .version-badge { background-color: #1a73e8; color: #fff; font-size: 0.5em; padding: 4px 8px; border-radius: 4px; vertical-align: middle; font-family: sans-serif; }
+  
+  .input-group { margin-bottom: 12px; display: flex; align-items: center; }
+  .input-group label { width: 150px; font-weight: bold; font-size: 14px; font-family: sans-serif; }
+  .input-group input[type="text"] { flex: 1; padding: 10px; border: 1px solid #bdc3c7; border-radius: 6px; font-size: 14px; outline: none; font-family: "MS PMincho", "ＭＳ Ｐ明朝", serif; }
+  .input-group input[type="text"]:focus { border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,0.2); }
+
+  .file-drop-area { 
+    display: block; 
+    border: 2px dashed #1a73e8; 
+    background: #f8fbff; 
+    padding: 40px 20px; 
+    text-align: center; 
+    border-radius: 10px; 
+    cursor: pointer; 
+    transition: all 0.3s ease; 
+    margin: 20px 0;
+    font-family: sans-serif;
+  }
+  .file-drop-area:hover { background: #e8f0fe; border-color: #1557b0; }
+  .file-drop-area input { display: none; }
+  .drop-icon { font-size: 32px; display: block; margin-bottom: 10px; }
+
+  .action-buttons { display: flex; gap: 15px; justify-content: center; margin-top: 20px; font-family: sans-serif; }
+  
+  .btn-print { 
+    background: #34a853; color: white; border: none; padding: 16px 40px; font-size: 18px; 
+    border-radius: 8px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: 0.2s;
+  }
+  .btn-print:hover { background: #2d8e47; transform: translateY(-2px); box-shadow: 0 6px 12px rgba(0,0,0,0.15); }
+  
+  .btn-clear { 
+    background: #e0e4e8; color: #333; border: none; padding: 16px 30px; font-size: 16px; 
+    border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.2s;
+  }
+  .btn-clear:hover { background: #cbd0d6; transform: translateY(-2px); }
+  
+  .manual-tip { 
+    background: #fff3cd; border: 1px solid #ffeeba; color: #856404; padding: 12px; 
+    margin-top: 15px; border-radius: 6px; font-size: 13px; text-align: center; font-family: sans-serif;
+  }
+
+  /* 提出用台帳のスタイル（印刷時に適用されるデザイン） */
+  .ledger-sheet { width: 100%; max-width: 800px; margin: 0 auto; background: #fff; padding: 10px; }
+  .ledger-title { text-align: center; font-size: 30px; letter-spacing: 4px; margin-bottom: 25px; font-weight: bold; }
+  .ledger-header { margin-bottom: 12px; font-size: 24px; text-align: left; }
+  .ledger-header span { text-decoration: underline; text-underline-offset: 4px; border-bottom: 1px solid #000; padding-bottom: 2px; }
+  
+  table { width: 100%; border-collapse: collapse; font-size: 20px; table-layout: fixed; }
+  th, td { border: 1px solid #000; padding: 12px 4px; text-align: center; line-height: 1.4; word-wrap: break-word; overflow-wrap: break-word; height: 50px; }
+  th { font-weight: normal; background-color: #f2f2f2; }
+  
+  .col-date { width: 12%; }
+  .col-name { width: 16%; }
+  .col-file { width: 16%; }
+  .col-ic-in { border-right: none; width: 24%; text-align: right; padding-right: 6px; }
+  .col-wave { border-left: none; border-right: none; width: 8%; }
+  .col-ic-out { border-left: none; width: 24%; text-align: left; padding-left: 6px; }
+
+  /* 印刷用の設定 */
+  @media print {
+    body { background-color: #fff; padding: 0; }
+    .app-container { box-shadow: none; padding: 0; margin: 0; max-width: 100%; }
+    .no-print { display: none; }
+    @page { size: A4 portrait; margin: 15mm; }
+    th { background-color: transparent !important; }
+    .ledger-sheet { padding: 0; max-width: 100%; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+  <!-- 操作パネル -->
+  <div class="no-print">
+    <h2>
+      <span>🚗 高速道路使用台帳 自動作成</span>
+      <span class="version-badge">v2.0</span>
+    </h2>
+    <div class="input-group">
+      <label>車種・ナンバー：</label>
+      <input type="text" id="carType" value="カローラアクシオ　7009">
+    </div>
+    <div class="input-group">
+      <label>氏　名：</label>
+      <input type="text" id="userName" value="森内">
+    </div>
+    <div class="input-group">
+      <label>File No.：</label>
+      <input type="text" id="fileNo" value="TH25-H000">
+    </div>
+
+    <label class="file-drop-area" id="dropArea">
+      <span class="drop-icon">📄</span>
+      <span id="dropText">ここにCSVファイルをドラッグ＆ドロップ<br><small>またはクリックしてファイルを選択</small></span>
+      <input type="file" id="csvFile" accept=".csv">
+    </label>
+
+    <div class="action-buttons">
+      <button class="btn-clear" id="clearBtn">🗑️ データをクリア</button>
+      <button class="btn-print" id="printBtn">🖨️ PDFで保存・印刷する</button>
+    </div>
+    
+    <div class="manual-tip">
+      <strong>【保存ダイアログが出ない場合】</strong><br>
+      キーボードの <strong>Ctrl + P</strong> (Macは <strong>Cmd + P</strong>) を押してください。<br>
+      送信先を「PDFに保存」に設定することで保存できます。
+    </div>
+  </div>
+
+  <!-- 台帳表示エリア -->
+  <div class="ledger-sheet" id="printArea">
+    <div class="ledger-title">高 速 道 路 使 用 台 帳 （Ｅ Ｔ Ｃ カ ー ド 用）</div>
+    <div class="ledger-header"><span id="displayCarType">カローラアクシオ　7009</span></div>
+    <table id="resultTable">
+      <thead>
+        <tr>
+          <th class="col-date">月/日</th>
+          <th class="col-name">氏　　　名</th>
+          <th class="col-file">Ｆｉｌｅ Ｎｏ．</th>
+          <th colspan="3">通　　　行　　　区　　　間</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- データがここに挿入されます -->
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  // ローカルストレージから設定を読み込む
+  function loadSettings() {
+    const savedCarType = localStorage.getItem('etc_carType');
+    const savedUserName = localStorage.getItem('etc_userName');
+    const savedFileNo = localStorage.getItem('etc_fileNo');
+
+    if (savedCarType !== null) document.getElementById('carType').value = savedCarType;
+    if (savedUserName !== null) document.getElementById('userName').value = savedUserName;
+    if (savedFileNo !== null) document.getElementById('fileNo').value = savedFileNo;
+  }
+
+  // 設定をローカルストレージに保存する
+  function saveSetting(key, value) {
+    localStorage.setItem(key, value);
+  }
+
+  // 印刷ボタンのクリックイベント（別ウィンドウを開いて印刷する方式）
+  document.getElementById('printBtn').addEventListener('click', function() {
+    const printContent = document.getElementById('printArea').outerHTML;
+    const styleContent = document.querySelector('style').outerHTML;
+    
+    // 新しいタブ（ウィンドウ）を開く
+    const printWindow = window.open('', '_blank');
+    
+    if (printWindow) {
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="ja">
+        <head>
+          <meta charset="UTF-8">
+          <title>印刷プレビュー</title>
+          ${styleContent}
+          <style>
+            /* 印刷専用ウィンドウのための追加スタイル */
+            body { background-color: #fff; padding: 0; margin: 0; }
+            .ledger-sheet { padding: 0; box-shadow: none; max-width: 100%; width: 100%; margin: 0; }
+            @media print {
+              @page { size: A4 portrait; margin: 15mm; }
+            }
+          </style>
+        </head>
+        <body>
+          ${printContent}
+          <script>
+            // 画面の描画が終わってから印刷ダイアログを呼び出す
+            window.onload = function() {
+              window.focus();
+              setTimeout(function() {
+                window.print();
+              }, 500);
+            };
+          <\/script>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+    } else {
+      alert("ブラウザの「ポップアップブロック」が有効になっています。\nアドレスバー付近のアイコンからポップアップを許可してください。");
+    }
+  });
+
+  // クリアボタンのクリックイベント
+  document.getElementById('clearBtn').addEventListener('click', function() {
+    initEmptyRows();
+    document.getElementById('csvFile').value = ''; // ファイル選択状態をリセット
+    document.getElementById('dropText').innerHTML = "ここにCSVファイルをドラッグ＆ドロップ<br><small>またはクリックしてファイルを選択</small>";
+  });
+
+  // 初期状態の空行作成
+  function initEmptyRows() {
+    const tbody = document.querySelector('#resultTable tbody');
+    tbody.innerHTML = '';
+    for(let i=0; i<12; i++) {
+      tbody.innerHTML += `<tr><td></td><td></td><td></td><td class="col-ic-in"></td><td class="col-wave">～</td><td class="col-ic-out"></td></tr>`;
+    }
+  }
+
+  // 車種表示の同期
+  function updateDisplay() {
+    document.getElementById('displayCarType').innerText = document.getElementById('carType').value;
+    updateInfoInExistingRows();
+  }
+  
+  // 既存行の氏名・FileNoを更新
+  function updateInfoInExistingRows() {
+    const name = document.getElementById('userName').value;
+    const file = document.getElementById('fileNo').value;
+    const rows = document.querySelectorAll('#resultTable tbody tr');
+    rows.forEach(row => {
+      const dateText = row.cells[0].innerText.trim();
+      if (dateText !== '') {
+        row.cells[1].innerText = name;
+        row.cells[2].innerText = file;
+      } else {
+        row.cells[1].innerText = '';
+        row.cells[2].innerText = '';
+      }
+    });
+  }
+  
+  // 入力監視と保存
+  document.getElementById('userName').addEventListener('input', function() {
+    saveSetting('etc_userName', this.value);
+    updateInfoInExistingRows();
+  });
+  document.getElementById('fileNo').addEventListener('input', function() {
+    saveSetting('etc_fileNo', this.value);
+    updateInfoInExistingRows();
+  });
+  document.getElementById('carType').addEventListener('input', function() {
+    saveSetting('etc_carType', this.value);
+    updateDisplay();
+  });
+  
+  // 初期設定の読み込みと表示更新
+  loadSettings();
+  updateDisplay();
+  initEmptyRows();
+
+  // ファイル操作
+  const fileInput = document.getElementById('csvFile');
+  const dropArea = document.getElementById('dropArea');
+
+  dropArea.addEventListener('dragover', (e) => { e.preventDefault(); dropArea.style.background = '#e8f0fe'; });
+  dropArea.addEventListener('dragleave', (e) => { e.preventDefault(); dropArea.style.background = '#f8fbff'; });
+  dropArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropArea.style.background = '#f8fbff';
+    if(e.dataTransfer.files.length > 0) {
+      fileInput.files = e.dataTransfer.files;
+      handleFile(e.dataTransfer.files[0]);
+    }
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    if(e.target.files.length > 0) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => processCSV(e.target.result);
+    reader.readAsText(file, 'Shift_JIS');
+    document.getElementById('dropText').innerHTML = "読み込み完了：<br><strong>" + file.name + "</strong>";
+  }
+
+  function processCSV(csvText) {
+    const rows = csvText.split('\n');
+    const tbody = document.querySelector('#resultTable tbody');
+    const name = document.getElementById('userName').value;
+    const file = document.getElementById('fileNo').value;
+
+    let rowCount = 0;
+    let tempHtml = '';
+
+    for (let i = 0; i < rows.length; i++) {
+      let cols = rows[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+      
+      if (cols.length > 5) {
+        let dateStr = cols[0] || cols[2]; // 利用年月日(自) または (至)
+        
+        if (dateStr && dateStr.match(/^[0-9]{2,4}\/[0-9]{1,2}\/[0-9]{1,2}/)) {
+          let dateParts = dateStr.split('/');
+          let shortDate = `${dateParts[1]}/${dateParts[2]}`;
+          let inIC = cols[4] || ""; 
+          let outIC = cols[5] || "";
+
+          tempHtml += `
+            <tr>
+              <td>${shortDate}</td>
+              <td>${name}</td>
+              <td>${file}</td>
+              <td class="col-ic-in">${inIC}</td>
+              <td class="col-wave">～</td>
+              <td class="col-ic-out">${outIC}</td>
+            </tr>
+          `;
+          rowCount++;
+        }
+      }
+    }
+
+    if (rowCount === 0) {
+      const msg = document.createElement('div');
+      msg.style.color = 'red';
+      msg.style.textAlign = 'center';
+      msg.innerText = '有効なデータが見つかりませんでした。';
+      dropArea.appendChild(msg);
+      return;
+    }
+
+    tbody.innerHTML = tempHtml;
+    
+    // 足りない分を空行で埋める
+    const minRows = 12;
+    for(let i = rowCount; i < minRows; i++) {
+      tbody.innerHTML += `<tr><td></td><td></td><td></td><td class="col-ic-in"></td><td class="col-wave">～</td><td class="col-ic-out"></td></tr>`;
+    }
+  }
+</script>
+
+</body>
+</html>
